@@ -11,10 +11,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
-BRANDING_BUILD = Path.home() / "Desktop/Claude/pochi-branding/build"
-# sites.json の "icon" に ~/Desktop/Claude からの相対パスを書くと、pochi-branding の代わりにそのPNGを使う
+BRANDING_BUILD = Path.home() / "Documents/Claude/Code/pochi-branding/build"
+# sites.json の "icon" に ~/Documents/Claude/Code からの相対パスを書くと、pochi-branding の代わりにそのPNGを使う
 # （pochi-branding に載せないサイト用。例: マンガ新刊ポチは自サイトの static/assets/logo.png）
-SITE_ROOT = Path.home() / "Desktop/Claude"
+SITE_ROOT = Path.home() / "Documents/Claude/Code"
 
 BASE = "https://pochi.netaful.jp/"
 TITLE = "ポチフル｜ネタフルのポチシリーズ一覧"
