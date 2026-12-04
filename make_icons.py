@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BRANDING = Path.home() / "Desktop/Claude/pochi-branding"
+BRANDING = Path.home() / "Documents/Claude/Code/pochi-branding"
 sys.path.insert(0, str(BRANDING))
 import make_branding  # noqa: E402
 import ogp_html as ogp_mod  # noqa: E402
