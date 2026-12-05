@@ -4,6 +4,7 @@
 実行: python3 build.py
 """
 import json
+import re
 import shutil
 import sys
 from html import escape
@@ -21,8 +22,34 @@ TITLE = "ポチフル｜ネタフルのポチシリーズ一覧"
 NAME = "ポチフル"
 
 
+REQUIRED_KEYS = ("key", "name", "url", "group", "description", "color")
+KEY_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+URL_RE = re.compile(r"^https://([a-z0-9-]+\.)?netaful\.jp/$")
+
+
+def validate_sites(sites):
+    """sites.json の中身を軽く検証する。不正なら SystemExit で、どの件の何が悪いかを伝えて止める。"""
+    if not isinstance(sites, list) or not sites:
+        sys.exit("sites.json が不正です: サイトのリスト（1件以上）にしてください")
+    seen = set()
+    for i, s in enumerate(sites, 1):
+        if not isinstance(s, dict):
+            sys.exit(f"sites.json の{i}件目が不正です: オブジェクトではありません")
+        for k in REQUIRED_KEYS:
+            if not isinstance(s.get(k), str) or not s[k].strip():
+                sys.exit(f"sites.json の{i}件目（{s.get('key', '?')}）に必須キー「{k}」がない、または空です")
+        if not KEY_RE.match(s["key"]):
+            sys.exit(f"sites.json の{i}件目: key「{s['key']}」は英小文字・数字・ハイフンだけにしてください")
+        if s["key"] in seen:
+            sys.exit(f"sites.json の{i}件目: key「{s['key']}」が重複しています")
+        seen.add(s["key"])
+        if not URL_RE.match(s["url"]):
+            sys.exit(f"sites.json の{i}件目（{s['key']}）: url「{s['url']}」は https://*.netaful.jp/ の形にしてください")
+    return sites
+
+
 def load_sites():
-    return json.loads((ROOT / "data/sites.json").read_text(encoding="utf-8"))
+    return validate_sites(json.loads((ROOT / "data/sites.json").read_text(encoding="utf-8")))
 
 
 def groups(sites):
@@ -61,7 +88,9 @@ FEEDS = [
 ]
 
 
-def head(title, desc, canonical, extra=""):
+def head(title, desc, canonical, extra="", canonical_link=True):
+    """canonical_link=False のページ（404 など noindex のもの）は <link rel="canonical"> を出さない。"""
+    canon = f'<link rel="canonical" href="{canonical}">\n' if canonical_link else ""
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -77,8 +106,7 @@ gtag('config', '{GA4_ID}');
 </script>
 <title>{escape(title)}</title>
 <meta name="description" content="{escape(desc)}">
-<link rel="canonical" href="{canonical}">
-<link rel="icon" type="image/png" sizes="96x96" href="/static/assets/favicon.png">
+{canon}<link rel="icon" type="image/png" sizes="96x96" href="/static/assets/favicon.png">
 <link rel="icon" href="/static/assets/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/static/assets/apple-touch-icon.png">
 <meta property="og:type" content="website">
@@ -167,6 +195,11 @@ def dashboard(sites):
 """
 
 
+def ld_json(d):
+    """JSON-LD を <script> に埋める文字列にする。"<" を \\u003c にして </script> での早期終了を防ぐ。"""
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
 def build_index(sites):
     n = len(sites)
     desc = f"ネタフルのポチシリーズ全{n}サイトをまとめて見られる一覧ページ。旅・おでかけ、セール・買い物、食べ物・新発売、マンガ、読みもののポチをここから探せます。各ポチの新着も、このページでまとめて確認できます。"
@@ -182,7 +215,7 @@ def build_index(sites):
         },
     ]
     extra = "".join(
-        f'<script type="application/ld+json">{json.dumps(d, ensure_ascii=False, separators=(",", ":"))}</script>\n'
+        f'<script type="application/ld+json">{ld_json(d)}</script>\n'
         for d in ld
     )
     parts = [head(TITLE, desc, BASE, extra), header("h1").replace("{n}", str(n)), "<main>\n", TABS,
@@ -202,7 +235,7 @@ def build_index(sites):
 def build_404(n):
     parts = [
         head("ページが見つかりません｜ポチフル", "お探しのページは見つかりませんでした。", BASE + "404.html",
-             '<meta name="robots" content="noindex">\n'),
+             '<meta name="robots" content="noindex">\n', canonical_link=False),
         header("div").replace("{n}", str(n)),
         '<main>\n<h2>ページが見つかりません</h2>\n<p>お探しのページは見つかりませんでした。<a href="/">ポチフルのトップ</a>から、ポチシリーズの一覧をご覧ください。</p>\n</main>\n',
         FOOTER,

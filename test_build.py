@@ -83,6 +83,44 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(items), 17)
         self.assertTrue(all(i["url"] and i["name"] for i in items))
 
+    def test_jsonld_has_no_raw_lt(self):
+        # </script> での早期終了を防ぐため、JSON-LD の中に生の "<" を出さない
+        out = build.ld_json({"name": "</script><b>"})
+        self.assertNotIn("<", out)
+        self.assertEqual(json.loads(out)["name"], "</script><b>")
+        for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', self.html, re.S):
+            self.assertNotIn("<", b)
+
+    def test_404_has_no_canonical(self):
+        html404 = (DOCS / "404.html").read_text(encoding="utf-8")
+        self.assertIn('<meta name="robots" content="noindex">', html404)
+        self.assertNotIn('rel="canonical"', html404)
+
+
+class ValidateSitesTest(unittest.TestCase):
+    def good(self):
+        return {"key": "a", "name": "A", "url": "https://a.netaful.jp/", "group": "g",
+                "description": "d", "color": "#000000"}
+
+    def test_valid(self):
+        build.validate_sites([self.good(), {**self.good(), "key": "b", "url": "https://netaful.jp/"}])
+
+    def test_invalid_stops(self):
+        bad = [
+            [],
+            [{k: v for k, v in self.good().items() if k != "color"}],
+            [{**self.good(), "name": ""}],
+            [{**self.good(), "url": "https://example.com/"}],
+            [{**self.good(), "url": "http://a.netaful.jp/"}],
+            [{**self.good(), "url": "https://a.netaful.jp.evil.com/"}],
+            [{**self.good(), "key": "A b"}],
+            [self.good(), self.good()],
+        ]
+        for sites in bad:
+            with self.assertRaises(SystemExit, msg=str(sites)) as cm:
+                build.validate_sites(sites)
+            self.assertIn("sites.json", str(cm.exception.code))
+
 
 if __name__ == "__main__":
     unittest.main()
