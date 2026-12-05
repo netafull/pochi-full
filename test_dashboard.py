@@ -26,7 +26,12 @@ var out = {
   spread: D.spread(C.seq).map(function (i) { return i.id; }),
   visible: D.visible(C.seq, C.off).map(function (i) { return i.id; }),
   wp: D.fromWp(C.wp),
-  decoded: (C.titles || []).map(function (t) { return D.decodeTitle(t); })
+  decoded: (C.titles || []).map(function (t) { return D.decodeTitle(t); }),
+  settle: C.res ? (function (r) { return { ok: r.ok, items: r.items.map(function (i) { return i.id; }) }; })(D.settle(C.res, C.today)) : null,
+  dayNums: (C.days || []).map(function (d) { var n = D.dayNum(d); return isNaN(n) ? null : n; }),
+  siteUrls: (C.urls || []).map(function (u) { return D.isSiteUrl(u); }),
+  amazonUrls: (C.urls || []).map(function (u) { return D.isAmazonUrl(u); }),
+  https: (C.urls || []).map(function (u) { return D.isHttps(u); })
 };
 JSON.stringify(out);
 """
@@ -45,7 +50,7 @@ def run_js(case, tmp):
 
 
 def it(id_, source, date, **kw):
-    return {"id": id_, "title": id_, "url": "https://example.com/" + id_, "date": date, "source": source,
+    return {"id": id_, "title": id_, "url": "https://example.netaful.jp/" + id_, "date": date, "source": source,
             "source_name": source, **kw}
 
 
@@ -124,7 +129,8 @@ class LogicTest(unittest.TestCase):
         self.addCleanup(self._t.cleanup)
 
     def run_case(self, **kw):
-        base = {"nowMs": 0, "today": "2026-11-20", "feeds": [], "seq": [], "off": [], "wp": [], "titles": []}
+        base = {"nowMs": 0, "today": "2026-11-20", "feeds": [], "seq": [], "off": [], "wp": [], "titles": [],
+                "res": None, "days": [], "urls": []}
         base.update(kw)
         return run_js(base, self.tmp)
 
@@ -193,11 +199,90 @@ class LogicTest(unittest.TestCase):
         k = [it(f"k{i}", "kaden", "2026-11-20" if i < 4 else "2026-11-19") for i in range(10)]
         a = [it(f"p{i}", "apple", "2026-11-20") for i in range(8)]
         s = [it(f"s{i}", "shinkan", "2026-11-20") for i in range(9)]
-        f = {"generated": "2026-11-20T05:00:00+09:00", "items": k + a + s}
-        r = self.run_case(feeds=[f])["mixed"]
+        fs = [{"generated": "2026-11-20T05:00:00+09:00", "items": x} for x in (k, a, s)]  # feed 1本は20件まで
+        r = self.run_case(feeds=fs)["mixed"]
         self.assertEqual([x for x in r if x.startswith("k")], [f"k{i}" for i in range(6)])
         self.assertEqual([x for x in r if x.startswith("p")], [f"p{i}" for i in range(6)])
         self.assertEqual(len([x for x in r if x.startswith("s")]), 9)
+
+    def test_settle_all_failed_is_not_empty(self):
+        # 全 feed 失敗（null だけ）は ok:false。「新着なし」（成功したが items が空）とは区別する
+        self.assertEqual(self.run_case(res=[None, None, None])["settle"], {"ok": False, "items": []})
+        self.assertEqual(self.run_case(res=[])["settle"], {"ok": False, "items": []})
+        self.assertEqual(self.run_case(res=[None, {"items": []}])["settle"], {"ok": True, "items": []})
+        r = self.run_case(res=[None, {"items": [it("a", "a", "2026-11-20")]}])["settle"]
+        self.assertEqual(r, {"ok": True, "items": ["a"]})
+
+    def test_settle_garbage_feed_does_not_throw(self):
+        r = self.run_case(res=[{"items": "x"}, {"items": [None, 5, "s"]}])["settle"]
+        self.assertEqual(r, {"ok": True, "items": []})
+
+    def test_dashboard_js_failure_ui(self):
+        # DOM 部分は JXA で動かせないので、失敗表示と再試行の配線が入っていることだけ確認する
+        js = JS.read_text(encoding="utf-8")
+        self.assertIn("新着を読み込めませんでした。", js)
+        self.assertIn("もう一度読み込む", js)
+        self.assertIn(".catch(", js)
+        self.assertIn("addEventListener('click', loadFeeds)", js)
+
+    def test_feed_cap_default_20(self):
+        # SOURCE_CAP に無い source も20件まで（feed 1本も20件で打ち切る）
+        c = [it(f"c{i}", "conbini", "2026-11-20") for i in range(30)]
+        r = self.run_case(feeds=[{"site": "conbini", "items": c}])["mixed"]
+        self.assertEqual(r, [f"c{i}" for i in range(20)])
+
+    def test_feed_cap_shinhatsubai_50(self):
+        # 新発売ポチ（食ポチ5サイト分）は feed 全体で50件まで。普通の feed なら20件で切れる
+        items = []
+        for src in ["conbini", "fastfood", "cafe", "sushi", "cupmen"]:
+            items += [it(f"{src}{i}", src, "2026-11-20") for i in range(12)]
+        r = self.run_case(feeds=[{"site": "shinhatsubai", "items": items}])["mixed"]
+        self.assertEqual(len(r), 50)
+        self.assertEqual(len([x for x in r if x.startswith("cupmen")]), 2)
+        self.assertEqual(len(self.run_case(feeds=[{"site": "other", "items": items}])["mixed"]), 20)
+
+    def test_future_date_limit(self):
+        f = {"items": [it("t1", "a", "2026-11-21"), it("t2", "a", "2026-11-22"), it("t3", "a", "2026-11-23"),
+                       it("far", "a", "2099-01-01")]}
+        r = self.run_case(feeds=[f], today="2026-11-20")["mixed"]
+        self.assertEqual(sorted(r), ["t1", "t2"])  # 明日・明後日は残し、今日＋2日を超えるものは捨てる
+
+    def test_invalid_calendar_dates(self):
+        r = self.run_case(days=["2026-11-20", "2026-13-45", "2026-02-31", "2026-00-10", "2026-11-00", "2028-02-29", "2027-02-29", "abc", ""])["dayNums"]
+        self.assertIsNotNone(r[0])
+        self.assertIsNotNone(r[5])
+        self.assertEqual([r[1], r[2], r[3], r[4], r[6], r[7], r[8]], [None] * 7)
+        f = {"items": [it("ok", "a", "2026-11-20"), it("bad1", "a", "2026-02-31"), it("bad2", "a", "2026-13-45")]}
+        self.assertEqual(self.run_case(feeds=[f], today="2026-11-20")["mixed"], ["ok"])
+
+    def test_url_allowlist(self):
+        urls = ["https://netaful.jp/archives/1", "https://shinkan.netaful.jp/work/x/", "https://a.b.netaful.jp",
+                "https://NETAFUL.JP/x", "http://shinkan.netaful.jp/", "https://evil.com/", "https://netaful.jp.evil.com/",
+                "https://evilnetaful.jp/", "https://netaful.jp@evil.com/", "https://evil.com\\@netaful.jp/",
+                "https://evil.com/?https://netaful.jp/", "javascript:alert(1)", "//netaful.jp/", "", None]
+        r = self.run_case(urls=urls)["siteUrls"]
+        self.assertEqual(r, [True, True, True, True, False, False, False, False, False, False, False, False, False, False, False])
+
+    def test_item_with_foreign_url_dropped(self):
+        bad = it("bad", "a", "2026-11-20", url="https://evil.com/x")
+        plain = it("plain", "a", "2026-11-20", url="http://shinkan.netaful.jp/x")
+        ok = it("ok", "a", "2026-11-20")
+        self.assertEqual(self.run_case(feeds=[{"items": [bad, plain, ok]}])["mixed"], ["ok"])
+
+    def test_wp_foreign_link_dropped(self):
+        posts = [{"id": 1, "date": "2026-11-20T00:00:00", "link": "https://evil.com/a", "title": {"rendered": "x"}},
+                 {"id": 2, "date": "2026-11-20T00:00:00", "link": "https://netaful.jp/a", "title": {"rendered": "y"}}]
+        self.assertEqual([i["id"] for i in self.run_case(wp=posts)["wp"]["items"]], ["netaful:2"])
+
+    def test_image_link_allowlist(self):
+        urls = ["https://www.amazon.co.jp/dp/X?tag=t", "https://amazon.co.jp/dp/X", "https://amzn.to/abc", "https://evil.com/",
+                "https://www.amazon.co.jp.evil.com/", "http://www.amazon.co.jp/dp/X", "https://amzn.to@evil.com/", "https://shinkan.netaful.jp/"]
+        r = self.run_case(urls=urls)["amazonUrls"]
+        self.assertEqual(r, [True, True, True, False, False, False, False, False])
+
+    def test_image_needs_https(self):
+        r = self.run_case(urls=["https://m.media-amazon.com/a.jpg", "http://m.media-amazon.com/a.jpg", "data:image/png;base64,AA", ""])["https"]
+        self.assertEqual(r, [True, False, False, False])
 
     def test_netaful_wp_conversion(self):
         posts = [
