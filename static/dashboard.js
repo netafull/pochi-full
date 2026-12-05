@@ -6,10 +6,19 @@ var PochiDash = (function () {
   var KEEP_DAYS = 3;
   var MAX_RUN = 2; // 同じ source は3枚以上連続させない
   // 表示の上限（新しい順に何件まで）。セール・入荷は新しい数件で足り、以降は似た顔ぶれが続くため（オーナー決定 2026-11-21）。
-  // feed.json 自体は各20件のまま。ここに無い source は上限なし。
+  // feed.json 自体は各20件のまま。ここに無い source は DEFAULT_CAP。
   // 漫画ポチは3件（オーナー決定 2026-11-21）。
   // マンガ新刊ポチは12件（オーナー決定 2026-11-21。20件あって、他が尽きた末尾に単独で続いたため）。
   var SOURCE_CAP = { kaden: 6, apple: 6, manga: 3, shinkan: 12 };
+  // 上のどれにも当たらない source の既定の上限（feed-spec: 各 feed は最大20件。ネタフルの WP も per_page=20）。
+  var DEFAULT_CAP = 20;
+  // feed 1本から読む件数の上限（feed-spec: 20件。新発売ポチ（食ポチ5サイト分）だけ50件）。feed 側が守らなくても JS 側で打ち切る。
+  var FEED_CAP = 20, FEED_CAP_BY_SITE = { shinhatsubai: 50 };
+  // 未来日付は今日＋この日数まで（マンガ新刊ポチの「明日発売」は残す。これを超えるものは壊れた日付とみなして捨てる）。
+  var FUTURE_DAYS = 2;
+  // リンク先の許可リスト。題名の url はポチ各サイトと本体（netaful.jp とそのサブドメイン）の https だけ、
+  // 画像のリンク先（image_link）は Amazon の商品ページ（www.amazon.co.jp・短縮 amzn.to）だけ。画像そのもの（image・icon）は https なら任意のホスト。
+  var AMAZON_HOSTS = ['www.amazon.co.jp', 'amazon.co.jp', 'amzn.to'];
   // 巡回の帯の幅（日）。表示する期間全体（3日前〜今日＋未来日付）を1つの帯にして、日付を問わず供給元ごとに巡回する
   // （オーナー決定 2026-11-21。コンビニの新商品は発売日が特定の曜日に集まり、2日の帯では固まりが解けなかったため）。
   var BAND_DAYS = KEEP_DAYS + 1;
@@ -22,26 +31,45 @@ var PochiDash = (function () {
     var d = new Date(nowMs + 9 * 3600 * 1000);
     return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
   }
+  // 暦として実在しない日付（2026-13-45、2026-02-31）は NaN
   function dayNum(s) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-    return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : NaN;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
+    if (!m) return NaN;
+    var t = Date.UTC(+m[1], +m[2] - 1, +m[3]), d = new Date(t);
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return NaN;
+    return Math.round(t / 86400000);
   }
   function isHttp(u) { return typeof u === 'string' && /^https?:\/\//i.test(u); }
+  function isHttps(u) { return typeof u === 'string' && /^https:\/\//i.test(u); }
+  // https の URL のホスト名（小文字）。userinfo・バックスラッシュ・不正な形は null。
+  function hostOf(u) {
+    var m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::443)?(?:[\/?#]|$)/i.exec(typeof u === 'string' ? u : '');
+    return m ? m[1].toLowerCase() : null;
+  }
+  function isSiteUrl(u) {
+    var h = hostOf(u);
+    return !!h && (h === 'netaful.jp' || /\.netaful\.jp$/.test(h));
+  }
+  function isAmazonUrl(u) {
+    var h = hostOf(u);
+    return !!h && AMAZON_HOSTS.indexOf(h) >= 0;
+  }
   function validItem(it) {
     return !!it && typeof it.id === 'string' && it.id && typeof it.title === 'string' && it.title &&
-      isHttp(it.url) && !isNaN(dayNum(it.date)) && typeof it.source === 'string' && it.source;
+      isSiteUrl(it.url) && !isNaN(dayNum(it.date)) && typeof it.source === 'string' && it.source;
   }
 
   // feeds: feed.json を読んだオブジェクトの配列（失敗したものは入れない）。
-  // 日付の新しい順 → 3日より古いものを捨てる（未来日付は残す）→ id で重複除去 → SOURCE_CAP の source は新しいほうから上限件数まで。
+  // 日付の新しい順 → 3日より古いもの・今日＋2日より先のものを捨てる→ id で重複除去 → SOURCE_CAP の source は新しいほうから上限件数まで。
   // そのうえで、帯（BAND_DAYS。いまは表示期間全体）の中は source を SOURCE_ORDER の順に1枚ずつ巡回して並べる（各 source 内は元の新しい順のまま）。帯どうしは新しい順。
   function mix(feeds, today) {
-    var td = dayNum(today), floor = td - KEEP_DAYS, all = [], seq = 0;
+    var td = dayNum(today), floor = td - KEEP_DAYS, ceil = td + FUTURE_DAYS, all = [], seq = 0;
     function band(d) { return Math.max(0, Math.floor((td - d) / BAND_DAYS)); }
     (feeds || []).forEach(function (f) {
       if (!f || !Array.isArray(f.items)) return;
-      f.items.forEach(function (it) {
-        if (validItem(it)) all.push({ it: it, d: dayNum(it.date), n: seq++ });
+      var fcap = FEED_CAP_BY_SITE[f.site] || FEED_CAP;
+      f.items.slice(0, fcap).forEach(function (it) {
+        if (validItem(it) && dayNum(it.date) <= ceil) all.push({ it: it, d: dayNum(it.date), n: seq++ });
       });
     });
     all.sort(function (a, b) { return (b.d - a.d) || (a.n - b.n); });
@@ -49,8 +77,8 @@ var PochiDash = (function () {
     all.forEach(function (x) {
       if (x.d < floor || seen[x.it.id]) return;
       seen[x.it.id] = true;
-      var s = x.it.source, cap = SOURCE_CAP[s];
-      if (cap !== undefined && (count[s] || 0) >= cap) return;
+      var s = x.it.source, cap = SOURCE_CAP[s] !== undefined ? SOURCE_CAP[s] : DEFAULT_CAP;
+      if ((count[s] || 0) >= cap) return;
       count[s] = (count[s] || 0) + 1;
       kept.push(x);
     });
@@ -94,7 +122,7 @@ var PochiDash = (function () {
   function fromWp(posts) {
     var items = [];
     (Array.isArray(posts) ? posts : []).forEach(function (p) {
-      if (!p || p.id == null || !isHttp(p.link) || typeof p.date !== 'string') return;
+      if (!p || p.id == null || !isSiteUrl(p.link) || typeof p.date !== 'string') return;
       var title = decodeTitle(p.title && p.title.rendered);
       var it = { id: 'netaful:' + p.id, title: title, url: p.link, date: p.date.slice(0, 10), source: 'netaful', source_name: 'ネタフル' };
       if (isHttp(p.jetpack_featured_media_url)) it.image = p.jetpack_featured_media_url;
@@ -126,7 +154,14 @@ var PochiDash = (function () {
     return spread(items.filter(function (it) { return !o[it.source]; }));
   }
 
-  return { jstToday: jstToday, mix: mix, spread: spread, visible: visible, isHttp: isHttp, dayNum: dayNum, decodeTitle: decodeTitle, fromWp: fromWp };
+  // 読み込み結果（fetchFeed の結果の配列。失敗は null）を表示用にまとめる。成功した feed が1本も無ければ ok:false（新着ゼロとは区別する）。
+  function settle(res, today) {
+    var good = (res || []).filter(Boolean);
+    return good.length ? { ok: true, items: mix(good, today) } : { ok: false, items: [] };
+  }
+
+  return { jstToday: jstToday, mix: mix, settle: settle, spread: spread, visible: visible, isHttp: isHttp, isHttps: isHttps,
+    isSiteUrl: isSiteUrl, isAmazonUrl: isAmazonUrl, dayNum: dayNum, decodeTitle: decodeTitle, fromWp: fromWp };
 })();
 
 /* ---------------- 画面 ---------------- */
@@ -176,7 +211,7 @@ if (typeof document !== 'undefined') (function () {
 
   function thumb(it, site) {
     var box = el('span', 'dc-thumb');
-    var src = PochiDash.isHttp(it.image) ? it.image : (PochiDash.isHttp(it.icon) ? it.icon : null);
+    var src = PochiDash.isHttps(it.image) ? it.image : (PochiDash.isHttps(it.icon) ? it.icon : null);
     var img = document.createElement('img');
     img.alt = '';
     img.loading = 'lazy';
@@ -192,7 +227,7 @@ if (typeof document !== 'undefined') (function () {
     if (img) box.appendChild(img);
     var a = document.createElement('a');
     a.className = 'dc-imglink';
-    if (PochiDash.isHttp(it.image) && PochiDash.isHttp(it.image_link)) {
+    if (PochiDash.isHttps(it.image) && PochiDash.isAmazonUrl(it.image_link)) {
       a.href = it.image_link;
       a.target = '_blank';
       a.rel = 'nofollow sponsored noopener';
@@ -265,10 +300,25 @@ if (typeof document !== 'undefined') (function () {
     var jobs = feedUrls.map(fetchFeed);
     if (wpUrl) jobs.push(fetchFeed(wpUrl).then(function (j) { return Array.isArray(j) ? PochiDash.fromWp(j) : null; }));
     Promise.all(jobs).then(function (res) {
-      mixed = PochiDash.mix(res.filter(Boolean), PochiDash.jstToday(Date.now()));
+      var r = PochiDash.settle(res, PochiDash.jstToday(Date.now()));
       loading = false;
+      if (!r.ok) { fail(); return; }
+      mixed = r.items;
       render();
-    });
+    }).catch(function () { loading = false; fail(); });
+  }
+
+  // 1本も読めなかった／組み立てで例外が出たとき。mixed は null のままなので、ボタンかタブの切り替えで読み直せる。
+  function fail() {
+    mixed = null;
+    list.textContent = '';
+    status.hidden = false;
+    status.textContent = '新着を読み込めませんでした。';
+    var b = el('button', 'dash-retry', 'もう一度読み込む');
+    b.type = 'button';
+    b.addEventListener('click', loadFeeds);
+    status.appendChild(document.createTextNode(' '));
+    status.appendChild(b);
   }
 
   chips.forEach(function (c) {
