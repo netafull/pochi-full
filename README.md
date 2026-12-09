@@ -1,6 +1,6 @@
 # ポチフル（試作）
 
-ポチシリーズ全17サイトの一覧ページ兼、新着ダッシュボード。https://pochi.netaful.jp/ で公開中（GitHub Pages・静的サイト、`docs/` を配信）。
+ポチシリーズ全18サイトの一覧ページ兼、新着ダッシュボード。https://pochi.netaful.jp/ で公開中（GitHub Pages・静的サイト、`docs/` を配信）。
 
 ## 構成
 - `data/sites.json` … 掲載サイト（key・name・url・group・description・color）。表示順はこの並び。
@@ -20,7 +20,7 @@
 ## サイトを足すとき
 1. pochi-branding の sites.py に追加して、そのサイトのアイコンを作る（build/<key>/logo.png ができていること）。
 2. `data/sites.json` に1行足す（group は既存4グループのどれか。新グループは出現順に並ぶ）。
-3. `python3 build.py`。タイトル下の「全N」は件数から自動、`make_icons.py` の TAGLINE（OGP画像の文言）には件数を入れていない。`test_build.py` の件数(17)だけ直す。README の件数も更新する。
+3. `python3 build.py`。タイトル下の「全N」は件数から自動、`make_icons.py` の TAGLINE（OGP画像の文言）には件数を入れていない。`test_build.py` の件数(18)だけ直す。README の件数も更新する。
    pochi-branding にアイコンが無いサイトは、`sites.json` に `"icon": "<~/Documents/Claude/Code からの相対パス>.png"` を書くとそのPNGを使う（build.py の SITE_ROOT 基準）。
 
 ## 注意

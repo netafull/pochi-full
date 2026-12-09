@@ -70,7 +70,7 @@ class HtmlTest(unittest.TestCase):
 
     def test_chips(self):
         chips = re.findall(r'class="pf-chip" data-source="([a-z]+)"', self.html)
-        self.assertEqual(chips, ["shinkan", "conbini", "fastfood", "cafe", "sushi", "cupmen", "famires", "book", "kaden", "apple",
+        self.assertEqual(chips, ["shinkan", "conbini", "fastfood", "cafe", "sushi", "cupmen", "famires", "book", "kaden", "apple", "campaign",
                                  "manga", "netaful"])  # ネタフルは最後（オーナー意向）
         self.assertNotIn('data-source="michinoeki"', self.html)  # 道の駅ポチはディスカバーから外した（オーナー決定 2026-11-21）
         for k in ("netaful", "manga"):  # 新しいものも既定でオン
@@ -79,7 +79,7 @@ class HtmlTest(unittest.TestCase):
     def test_chip_labels_short(self):
         names = re.findall(r'class="pf-chip" data-source="[a-z]+" data-name="([^"]+)"', self.html)
         self.assertEqual(names, ["マンガ新刊", "コンビニ", "ファストフード", "カフェ", "回転寿司", "カップ麺", "ファミレス", "電書",
-                                 "家電", "林檎", "漫画", "ネタフル"])  # チップから「ポチ」を外す（オーナー意向 2026-11-21）
+                                 "家電", "林檎", "キャンペーン", "漫画", "ネタフル"])  # チップから「ポチ」を外す（オーナー意向 2026-11-21）
         self.assertIn("コンビニポチ", self.html)  # ホームの一覧は正式名のまま
 
     def test_heading_and_wp_url(self):
@@ -96,7 +96,7 @@ class HtmlTest(unittest.TestCase):
     def test_feeds(self):
         m = re.search(r'data-feeds="([^"]+)"', self.html)
         feeds = json.loads(m[1].replace("&quot;", '"'))
-        self.assertEqual(len(feeds), 6)
+        self.assertEqual(len(feeds), 7)
         self.assertIn("https://manga.netaful.jp/feed.json", feeds)
         self.assertTrue(all(re.match(r"^https://[a-z]+\.netaful\.jp/feed\.json$", f) for f in feeds))
 
@@ -104,7 +104,7 @@ class HtmlTest(unittest.TestCase):
         # リンク集のカード・見出しは従来どおり（グループ4つ、カード15）
         panel = self.html.split('id="view-links"')[1].split('id="view-dash"')[0]
         self.assertEqual(panel.count("<h2>"), 5)
-        self.assertEqual(panel.count('<li class="pf-card">'), 17)
+        self.assertEqual(panel.count('<li class="pf-card">'), 18)
 
     def test_404_has_no_dashboard(self):
         self.assertNotIn("dashboard.js", (ROOT / "docs/404.html").read_text(encoding="utf-8"))

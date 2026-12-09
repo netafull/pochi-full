@@ -56,6 +56,14 @@
     "color": "#2B62C8"
   },
   {
+    "key": "campaign",
+    "name": "キャンペーンポチ",
+    "url": "https://campaign.netaful.jp/",
+    "group": "セール・買い物",
+    "description": "チェーンのキャンペーンを、いつまでか期間つきで記録",
+    "color": "#827717"
+  },
+  {
     "key": "shinhatsubai",
     "name": "新発売ポチ",
     "url": "https://shinhatsubai.netaful.jp/",
