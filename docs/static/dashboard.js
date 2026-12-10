@@ -19,9 +19,9 @@ var PochiDash = (function () {
   // リンク先の許可リスト。題名の url はポチ各サイトと本体（netaful.jp とそのサブドメイン）の https だけ、
   // 画像のリンク先（image_link）は Amazon の商品ページ（www.amazon.co.jp・短縮 amzn.to）だけ。画像そのもの（image・icon）は https なら任意のホスト。
   var AMAZON_HOSTS = ['www.amazon.co.jp', 'amazon.co.jp', 'amzn.to'];
-  // 巡回の帯の幅（日）。表示する期間全体（3日前〜今日＋未来日付）を1つの帯にして、日付を問わず供給元ごとに巡回する
-  // （オーナー決定 2026-11-21。コンビニの新商品は発売日が特定の曜日に集まり、2日の帯では固まりが解けなかったため）。
-  var BAND_DAYS = KEEP_DAYS + 1;
+  // 巡回の帯の幅（日）。1日ごとに帯を分け、日付の新しい順に固める（未来日付も日付ごとに先頭へ）。各日の中で供給元ごとに巡回する
+  // （オーナー決定 2026-12-10。2026-11-21 の「表示期間全体を1つの帯」から変更）。
+  var BAND_DAYS = 1;
   // 同じ帯の中で source を順番に1枚ずつ出すときの巡回順（チップの並びと同じ。固定なので結果は毎回同じ）。ここに無い source は後ろに初出順。
   var SOURCE_ORDER = ['shinkan', 'conbini', 'fastfood', 'cafe', 'sushi', 'cupmen', 'famires', 'book', 'kaden', 'apple', 'campaign', 'manga', 'netaful'];
 
@@ -61,10 +61,10 @@ var PochiDash = (function () {
 
   // feeds: feed.json を読んだオブジェクトの配列（失敗したものは入れない）。
   // 日付の新しい順 → 3日より古いもの・今日＋2日より先のものを捨てる→ id で重複除去 → SOURCE_CAP の source は新しいほうから上限件数まで。
-  // そのうえで、帯（BAND_DAYS。いまは表示期間全体）の中は source を SOURCE_ORDER の順に1枚ずつ巡回して並べる（各 source 内は元の新しい順のまま）。帯どうしは新しい順。
+  // そのうえで、帯（BAND_DAYS。いまは1日）の中は source を SOURCE_ORDER の順に1枚ずつ巡回して並べる（各 source 内は元の新しい順のまま）。帯どうしは新しい順。
   function mix(feeds, today) {
     var td = dayNum(today), floor = td - KEEP_DAYS, ceil = td + FUTURE_DAYS, all = [], seq = 0;
-    function band(d) { return Math.max(0, Math.floor((td - d) / BAND_DAYS)); }
+    function band(d) { return Math.floor((td - d) / BAND_DAYS); }
     (feeds || []).forEach(function (f) {
       if (!f || !Array.isArray(f.items)) return;
       var fcap = FEED_CAP_BY_SITE[f.site] || FEED_CAP;
@@ -132,11 +132,13 @@ var PochiDash = (function () {
   }
 
   // 同じ source が3枚以上連続しないよう、3枚目になるものを後ろの別 source の item と入れ替える。
+  // 入れ替え相手は同じ日付のものだけ（日付ごとの固まりを崩さない）。同じ日に別 source が無ければそのまま。
   function spread(items) {
     var a = items.slice();
     for (var i = MAX_RUN; i < a.length; i++) {
       if (a[i].source === a[i - 1].source && a[i].source === a[i - 2].source) {
         for (var j = i + 1; j < a.length; j++) {
+          if (a[j].date !== a[i].date) break;
           if (a[j].source !== a[i].source) {
             var t = a[i]; a[i] = a[j]; a[j] = t;
             break;
