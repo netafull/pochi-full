@@ -23,7 +23,6 @@ var C = JSON.parse(readFile(casePath));
 var out = {
   today: D.jstToday(C.nowMs),
   mixed: D.mix(C.feeds, C.today).map(function (i) { return i.id; }),
-  spread: D.spread(C.seq).map(function (i) { return i.id; }),
   visible: D.visible(C.seq, C.off).map(function (i) { return i.id; }),
   wp: D.fromWp(C.wp),
   decoded: (C.titles || []).map(function (t) { return D.decodeTitle(t); }),
@@ -148,36 +147,36 @@ class LogicTest(unittest.TestCase):
             it("b1", "b", "2026-11-20"), it("a1", "b", "2026-11-20"), it("old", "b", "2026-11-01")]}
         r = self.run_case(feeds=[f1, f2])["mixed"]
         # 未来が先頭、同日は source を順番に1枚ずつ（a→b）、重複a1は最初のものだけ、3日より古い(11-16, 11-01)は捨てる
-        self.assertEqual(r, ["fut", "a1", "b1", "a2"])  # 未来日付が先頭、次に今日（a→b の巡回）、次に3日前
+        self.assertEqual(r, ["fut", "a1", "b1", "a2"])  # 未来日付が先頭、次に今日（a→b）、次に3日前
 
-    def test_mix_round_robin_same_date(self):
-        # 同じ日は source を固定順（チップ順: shinkan, book, kaden, apple）に1枚ずつ。各 source 内は元の順。feed の generated は関係ない
+    def test_mix_group_by_source_same_date(self):
+        # 同じ日は source ごとに固め、固定順（チップ順: shinkan, book, kaden, apple）に並べる。各 source 内は元の順。feed の generated は関係ない
         late = {"generated": "2026-11-20T09:00:00+09:00", "items": [
             it("k1", "kaden", "2026-11-20"), it("k2", "kaden", "2026-11-20"), it("p1", "apple", "2026-11-20")]}
         early = {"generated": "2026-11-20T05:00:00+09:00", "items": [
             it("s1", "shinkan", "2026-11-20"), it("s2", "shinkan", "2026-11-20"), it("s3", "shinkan", "2026-11-20"),
             it("b1", "book", "2026-11-20")]}
         r = self.run_case(feeds=[late, early])["mixed"]
-        self.assertEqual(r, ["s1", "b1", "k1", "p1", "s2", "k2", "s3"])
+        self.assertEqual(r, ["s1", "s2", "s3", "b1", "k1", "k2", "p1"])
         self.assertEqual(r, self.run_case(feeds=[early, late])["mixed"])  # feed の順を入れ替えても同じ
 
-    def test_mix_round_robin_across_dates(self):
+    def test_mix_group_by_source_across_dates(self):
         f = {"generated": "2026-11-20T05:00:00+09:00", "items": [
             it("s_old", "shinkan", "2026-11-19"), it("s_new", "shinkan", "2026-11-20"), it("s_new2", "shinkan", "2026-11-20"),
             it("c_old", "conbini", "2026-11-18"), it("c_new", "conbini", "2026-11-20")]}
         r = self.run_case(feeds=[f])["mixed"]
-        self.assertEqual(r, ["s_new", "c_new", "s_new2", "s_old", "c_old"])  # 帯は1日ごと。日付の新しい順に固め、日の中で巡回
+        self.assertEqual(r, ["s_new", "s_new2", "c_new", "s_old", "c_old"])  # 帯は1日ごと。日付の新しい順に固め、日の中はポチ単位
 
-    def test_mix_caps_with_round_robin(self):
-        # 上限は「新しいほうから6件」を先に決め、その6件を巡回に回す（古い日の枠を新しい日が取る）
+    def test_mix_caps_with_grouping(self):
+        # 上限は「新しいほうから6件」を先に決め、その6件を並べる（古い日の枠を新しい日が取る）
         k = [it(f"k{i}", "kaden", "2026-11-20" if i < 2 else "2026-11-19") for i in range(10)]
         s = [it(f"s{i}", "shinkan", "2026-11-19") for i in range(3)]
         r = self.run_case(feeds=[{"generated": "", "items": k + s}])["mixed"]
         self.assertEqual([x for x in r if x.startswith("k")], [f"k{i}" for i in range(6)])
-        self.assertEqual(r, ["k0", "k1", "s0", "k2", "s1", "k3", "s2", "k4", "k5"])  # 今日(k0,k1)が先、昨日の中で巡回
+        self.assertEqual(r, ["k0", "k1", "s0", "s1", "s2", "k2", "k3", "k4", "k5"])  # 今日(k0,k1)が先、昨日の中はポチ単位（shinkan→kaden）
 
     def test_mix_band_per_day(self):
-        # 1日ごとの帯（オーナー決定 2026-12-10）。日付の新しい順に固め、未来日付は日付ごとに先頭。各日の中で供給元ごとに巡回
+        # 1日ごとの帯（オーナー決定 2026-12-10）。日付の新しい順に固め、未来日付は日付ごとに先頭。各日の中はポチ単位に固める
         f = {"generated": "", "items": [
             it("c1", "conbini", "2026-11-20"), it("c2", "conbini", "2026-11-20"), it("c3", "conbini", "2026-11-19"),
             it("s1", "shinkan", "2026-11-19"), it("c4", "conbini", "2026-11-18"), it("s2", "shinkan", "2026-11-17"),
@@ -313,26 +312,6 @@ class LogicTest(unittest.TestCase):
     def test_decode_title_single_pass(self):
         r = self.run_case(titles=["&amp;lt;", "&#0;&#xD800;&unknown;", "a  b\n"])["decoded"]
         self.assertEqual(r, ["&lt;", "&#0;&#xD800;&unknown;", "a b"])
-
-    def test_spread(self):
-        seq = [it(f"x{i}", "x", "2026-11-20") for i in range(1, 5)] + [it("y1", "y", "2026-11-20"), it("z1", "z", "2026-11-20")]
-        r = self.run_case(seq=seq)["spread"]
-        src = {i["id"]: i["source"] for i in seq}
-        s = [src[i] for i in r]
-        for i in range(2, len(s)):
-            self.assertFalse(s[i] == s[i - 1] == s[i - 2], s)
-        self.assertEqual(sorted(r), sorted(src))
-
-    def test_spread_stays_within_date(self):
-        # 3枚目の入れ替え相手は同じ日付だけ。翌日以降の別 source を前に持ってこない
-        seq = [it(f"x{i}", "x", "2026-11-20") for i in range(3)] + [it("y1", "y", "2026-11-19")]
-        self.assertEqual(self.run_case(seq=seq)["spread"], ["x0", "x1", "x2", "y1"])
-        seq2 = [it(f"x{i}", "x", "2026-11-20") for i in range(3)] + [it("y1", "y", "2026-11-20"), it("y2", "y", "2026-11-19")]
-        self.assertEqual(self.run_case(seq=seq2)["spread"], ["x0", "x1", "y1", "x2", "y2"])
-
-    def test_spread_impossible_keeps_all(self):
-        seq = [it(f"x{i}", "x", "2026-11-20") for i in range(5)]
-        self.assertEqual(self.run_case(seq=seq)["spread"], [f"x{i}" for i in range(5)])
 
     def test_visible_filter(self):
         seq = [it("a", "a", "2026-11-20"), it("b", "b", "2026-11-20"), it("c", "c", "2026-11-20")]
