@@ -148,7 +148,7 @@ class LogicTest(unittest.TestCase):
             it("b1", "b", "2026-11-20"), it("a1", "b", "2026-11-20"), it("old", "b", "2026-11-01")]}
         r = self.run_case(feeds=[f1, f2])["mixed"]
         # 未来が先頭、同日は source を順番に1枚ずつ（a→b）、重複a1は最初のものだけ、3日より古い(11-16, 11-01)は捨てる
-        self.assertEqual(r, ["fut", "b1", "a1", "a2"])  # 今日・未来は同じ帯で巡回（a の中は新しい順）
+        self.assertEqual(r, ["fut", "a1", "b1", "a2"])  # 未来日付が先頭、次に今日（a→b の巡回）、次に3日前
 
     def test_mix_round_robin_same_date(self):
         # 同じ日は source を固定順（チップ順: shinkan, book, kaden, apple）に1枚ずつ。各 source 内は元の順。feed の generated は関係ない
@@ -166,7 +166,7 @@ class LogicTest(unittest.TestCase):
             it("s_old", "shinkan", "2026-11-19"), it("s_new", "shinkan", "2026-11-20"), it("s_new2", "shinkan", "2026-11-20"),
             it("c_old", "conbini", "2026-11-18"), it("c_new", "conbini", "2026-11-20")]}
         r = self.run_case(feeds=[f])["mixed"]
-        self.assertEqual(r, ["s_new", "c_new", "s_new2", "c_old", "s_old"])  # 帯は表示期間全体なので日付をまたいで巡回
+        self.assertEqual(r, ["s_new", "c_new", "s_new2", "s_old", "c_old"])  # 帯は1日ごと。日付の新しい順に固め、日の中で巡回
 
     def test_mix_caps_with_round_robin(self):
         # 上限は「新しいほうから6件」を先に決め、その6件を巡回に回す（古い日の枠を新しい日が取る）
@@ -174,15 +174,16 @@ class LogicTest(unittest.TestCase):
         s = [it(f"s{i}", "shinkan", "2026-11-19") for i in range(3)]
         r = self.run_case(feeds=[{"generated": "", "items": k + s}])["mixed"]
         self.assertEqual([x for x in r if x.startswith("k")], [f"k{i}" for i in range(6)])
-        self.assertEqual(r, ["s0", "k0", "s1", "k1", "s2", "k2", "k3", "k4", "k5"])  # 今日と昨日は同じ帯
+        self.assertEqual(r, ["k0", "k1", "s0", "k2", "s1", "k3", "s2", "k4", "k5"])  # 今日(k0,k1)が先、昨日の中で巡回
 
-    def test_mix_band_whole_window(self):
-        # 表示期間全体が1つの帯。日付を問わず供給元ごとに巡回（各供給元の中は新しい順）
+    def test_mix_band_per_day(self):
+        # 1日ごとの帯（オーナー決定 2026-12-10）。日付の新しい順に固め、未来日付は日付ごとに先頭。各日の中で供給元ごとに巡回
         f = {"generated": "", "items": [
             it("c1", "conbini", "2026-11-20"), it("c2", "conbini", "2026-11-20"), it("c3", "conbini", "2026-11-19"),
-            it("s1", "shinkan", "2026-11-19"), it("c4", "conbini", "2026-11-18"), it("s2", "shinkan", "2026-11-17")]}
+            it("s1", "shinkan", "2026-11-19"), it("c4", "conbini", "2026-11-18"), it("s2", "shinkan", "2026-11-17"),
+            it("f1", "conbini", "2026-11-21"), it("f2", "shinkan", "2026-11-22")]}
         r = self.run_case(feeds=[f])["mixed"]
-        self.assertEqual(r, ["s1", "c1", "s2", "c2", "c3", "c4"])
+        self.assertEqual(r, ["f2", "f1", "c1", "c2", "s1", "c3", "c4", "s2"])
 
     def test_mix_caps_shinkan(self):
         s = [it(f"s{i}", "shinkan", "2026-11-20") for i in range(20)]
@@ -321,6 +322,13 @@ class LogicTest(unittest.TestCase):
         for i in range(2, len(s)):
             self.assertFalse(s[i] == s[i - 1] == s[i - 2], s)
         self.assertEqual(sorted(r), sorted(src))
+
+    def test_spread_stays_within_date(self):
+        # 3枚目の入れ替え相手は同じ日付だけ。翌日以降の別 source を前に持ってこない
+        seq = [it(f"x{i}", "x", "2026-11-20") for i in range(3)] + [it("y1", "y", "2026-11-19")]
+        self.assertEqual(self.run_case(seq=seq)["spread"], ["x0", "x1", "x2", "y1"])
+        seq2 = [it(f"x{i}", "x", "2026-11-20") for i in range(3)] + [it("y1", "y", "2026-11-20"), it("y2", "y", "2026-11-19")]
+        self.assertEqual(self.run_case(seq=seq2)["spread"], ["x0", "x1", "y1", "x2", "y2"])
 
     def test_spread_impossible_keeps_all(self):
         seq = [it(f"x{i}", "x", "2026-11-20") for i in range(5)]
