@@ -4,7 +4,6 @@
 var PochiDash = (function () {
   'use strict';
   var KEEP_DAYS = 3;
-  var MAX_RUN = 2; // 同じ source は3枚以上連続させない
   // 表示の上限（新しい順に何件まで）。セール・入荷は新しい数件で足り、以降は似た顔ぶれが続くため（オーナー決定 2026-11-21）。
   // feed.json 自体は各20件のまま。ここに無い source は DEFAULT_CAP。
   // 漫画ポチは3件（オーナー決定 2026-11-21）。
@@ -19,10 +18,10 @@ var PochiDash = (function () {
   // リンク先の許可リスト。題名の url はポチ各サイトと本体（netaful.jp とそのサブドメイン）の https だけ、
   // 画像のリンク先（image_link）は Amazon の商品ページ（www.amazon.co.jp・短縮 amzn.to）だけ。画像そのもの（image・icon）は https なら任意のホスト。
   var AMAZON_HOSTS = ['www.amazon.co.jp', 'amazon.co.jp', 'amzn.to'];
-  // 巡回の帯の幅（日）。1日ごとに帯を分け、日付の新しい順に固める（未来日付も日付ごとに先頭へ）。各日の中で供給元ごとに巡回する
-  // （オーナー決定 2026-12-10。2026-11-21 の「表示期間全体を1つの帯」から変更）。
+  // 帯の幅（日）。1日ごとに帯を分け、日付の新しい順に固める（未来日付も日付ごとに先頭へ）。各日の中はポチ（source）単位に固める
+  // （オーナー決定 2026-12-10。2026-11-21 の「表示期間全体を1つの帯で巡回」から変更）。
   var BAND_DAYS = 1;
-  // 同じ帯の中で source を順番に1枚ずつ出すときの巡回順（チップの並びと同じ。固定なので結果は毎回同じ）。ここに無い source は後ろに初出順。
+  // 同じ帯の中で source を並べる順（チップの並びと同じ。固定なので結果は毎回同じ）。ここに無い source は後ろに初出順。
   var SOURCE_ORDER = ['shinkan', 'conbini', 'fastfood', 'cafe', 'sushi', 'cupmen', 'famires', 'book', 'kaden', 'apple', 'campaign', 'manga', 'netaful'];
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -61,7 +60,7 @@ var PochiDash = (function () {
 
   // feeds: feed.json を読んだオブジェクトの配列（失敗したものは入れない）。
   // 日付の新しい順 → 3日より古いもの・今日＋2日より先のものを捨てる→ id で重複除去 → SOURCE_CAP の source は新しいほうから上限件数まで。
-  // そのうえで、帯（BAND_DAYS。いまは1日）の中は source を SOURCE_ORDER の順に1枚ずつ巡回して並べる（各 source 内は元の新しい順のまま）。帯どうしは新しい順。
+  // そのうえで、帯（BAND_DAYS。いまは1日）の中は source ごとに固めて SOURCE_ORDER の順に並べる（各 source 内は元の新しい順のまま）。帯どうしは新しい順。
   function mix(feeds, today) {
     var td = dayNum(today), floor = td - KEEP_DAYS, ceil = td + FUTURE_DAYS, all = [], seq = 0;
     function band(d) { return Math.floor((td - d) / BAND_DAYS); }
@@ -92,14 +91,12 @@ var PochiDash = (function () {
         j++;
       }
       names.sort(function (a, b) { return rank(a, names) - rank(b, names); });
-      for (var left = j - i; left > 0;) {
-        names.forEach(function (k2) { if (buckets[k2].length) { out.push(buckets[k2].shift()); left--; } });
-      }
+      names.forEach(function (k2) { Array.prototype.push.apply(out, buckets[k2]); });
       i = j;
     }
     return out;
   }
-  // 巡回順の位置。SOURCE_ORDER に無いものは、その日の初出順で後ろに並ぶ
+  // 並び順の位置。SOURCE_ORDER に無いものは、その日の初出順で後ろに並ぶ
   function rank(k, names) {
     var r = SOURCE_ORDER.indexOf(k);
     return r >= 0 ? r : SOURCE_ORDER.length + names.indexOf(k);
@@ -131,29 +128,11 @@ var PochiDash = (function () {
     return { version: 1, site: 'netaful', site_name: 'ネタフル', site_url: 'https://netaful.jp/', items: items };
   }
 
-  // 同じ source が3枚以上連続しないよう、3枚目になるものを後ろの別 source の item と入れ替える。
-  // 入れ替え相手は同じ日付のものだけ（日付ごとの固まりを崩さない）。同じ日に別 source が無ければそのまま。
-  function spread(items) {
-    var a = items.slice();
-    for (var i = MAX_RUN; i < a.length; i++) {
-      if (a[i].source === a[i - 1].source && a[i].source === a[i - 2].source) {
-        for (var j = i + 1; j < a.length; j++) {
-          if (a[j].date !== a[i].date) break;
-          if (a[j].source !== a[i].source) {
-            var t = a[i]; a[i] = a[j]; a[j] = t;
-            break;
-          }
-        }
-      }
-    }
-    return a;
-  }
-
   // off: チップをオフにした source のキー配列
   function visible(items, off) {
     var o = {};
     (off || []).forEach(function (k) { o[k] = true; });
-    return spread(items.filter(function (it) { return !o[it.source]; }));
+    return items.filter(function (it) { return !o[it.source]; });
   }
 
   // 読み込み結果（fetchFeed の結果の配列。失敗は null）を表示用にまとめる。成功した feed が1本も無ければ ok:false（新着ゼロとは区別する）。
@@ -162,7 +141,7 @@ var PochiDash = (function () {
     return good.length ? { ok: true, items: mix(good, today) } : { ok: false, items: [] };
   }
 
-  return { jstToday: jstToday, mix: mix, settle: settle, spread: spread, visible: visible, isHttp: isHttp, isHttps: isHttps,
+  return { jstToday: jstToday, mix: mix, settle: settle, visible: visible, isHttp: isHttp, isHttps: isHttps,
     isSiteUrl: isSiteUrl, isAmazonUrl: isAmazonUrl, dayNum: dayNum, decodeTitle: decodeTitle, fromWp: fromWp };
 })();
 
