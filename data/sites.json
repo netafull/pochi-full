@@ -64,6 +64,14 @@
     "color": "#827717"
   },
   {
+    "key": "sale",
+    "name": "セールカレンダーポチ",
+    "url": "https://sale.netaful.jp/",
+    "group": "セール・買い物",
+    "description": "Amazon・楽天・Yahoo!・ヨドバシのセールとお得な日を月間カレンダーで記録",
+    "color": "#8E24AA"
+  },
+  {
     "key": "shinhatsubai",
     "name": "新発売ポチ",
     "url": "https://shinhatsubai.netaful.jp/",

@@ -45,7 +45,7 @@
 | source_name | ○ | 元のサイトの名前 |
 | icon | | 画像が無いときに出すアイコンの絶対URL（食ポチはカテゴリーのドット絵） |
 
-source のキー: `shinkan` `conbini` `fastfood` `cafe` `sushi` `cupmen` `book` `kaden` `apple` `campaign` `manga` `netaful`
+source のキー: `shinkan` `conbini` `fastfood` `cafe` `sushi` `cupmen` `book` `kaden` `apple` `campaign` `sale` `manga` `netaful`
 
 - 食ポチ5サイトの分は新発売ポチの feed.json にまとめて入れ、source に元のサイト（conbini など）を入れる。新発売ポチ自身はチップにしない。
 - items は新しい順、最大20件（新発売ポチは食ポチ5サイト分なので最大50件）。新着から3日より古いものは入れない（ポチフル側でも3日で切る）。発売予定で未来の日付は、マンガ新刊ポチの「明日発売」だけ。
