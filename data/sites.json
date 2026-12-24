@@ -32,6 +32,14 @@
     "color": "#3AA0DD"
   },
   {
+    "key": "tenrankai",
+    "name": "展覧会ポチ",
+    "url": "https://tenrankai.netaful.jp/",
+    "group": "旅・おでかけ",
+    "description": "美術館・博物館の展覧会を、会期・終わる順で記録",
+    "color": "#A78BDA"
+  },
+  {
     "key": "kindle",
     "name": "電書ポチ",
     "url": "https://book.netaful.jp/",
