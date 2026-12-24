@@ -17,15 +17,15 @@ class BuildTest(unittest.TestCase):
         cls.html = (DOCS / "index.html").read_text(encoding="utf-8")
 
     def test_count(self):
-        self.assertEqual(len(self.sites), 19)
-        self.assertEqual(len({s["key"] for s in self.sites}), 19)
+        self.assertEqual(len(self.sites), 20)
+        self.assertEqual(len({s["key"] for s in self.sites}), 20)
 
     def test_group_order(self):
         self.assertEqual([g for g, _ in build.groups(self.sites)], GROUPS)
 
     def test_urls(self):
         for s in self.sites:
-            self.assertRegex(s["url"], r"^https://[a-z]+\.netaful\.jp/$")
+            self.assertRegex(s["url"], r"^https://[a-z0-9]+\.netaful\.jp/$")
 
     def test_icons(self):
         for s in self.sites:
@@ -36,7 +36,7 @@ class BuildTest(unittest.TestCase):
     def test_index(self):
         for s in self.sites:
             self.assertIn(f'href="{s["url"]}"', self.html)
-        self.assertEqual(len(re.findall(r'<li class="pf-card"><a href="https://', self.html)), 19)
+        self.assertEqual(len(re.findall(r'<li class="pf-card"><a href="https://', self.html)), 20)
         self.assertEqual(self.html.count("<h1"), 1)
         self.assertIn('<link rel="canonical" href="https://pochi.netaful.jp/">', self.html)
 
@@ -48,14 +48,14 @@ class BuildTest(unittest.TestCase):
 
     def test_cards_follow_display_order_with_tilt_cycle(self):
         cards = self._cards()
-        self.assertEqual(len(cards), 19)
+        self.assertEqual(len(cards), 20)
         for c, s in zip(cards, self._display()):
             self.assertIn(f'href="{s["url"]}"', c)
         self.assertIn('href="https://michinoeki.netaful.jp/"', cards[0])
         self.assertIn('href="https://news.netaful.jp/"', cards[-1])
         tilts = [re.search(r"--tilt:([^;\"]+)", c).group(1) for c in cards]
         cycle = ["-5deg", "4deg", "-3deg"]
-        self.assertEqual(tilts, [cycle[i % 3] for i in range(19)])
+        self.assertEqual(tilts, [cycle[i % 3] for i in range(20)])
         self.assertEqual(tilts[:4], ["-5deg", "4deg", "-3deg", "-5deg"])
 
     def test_no_coupon_remains(self):
@@ -72,7 +72,7 @@ class BuildTest(unittest.TestCase):
 
     def test_dashboard_markup_unchanged(self):
         self.assertIn('<ul class="dash-list" id="dash-list"></ul>', self.html)
-        self.assertEqual(self.html.count('class="pf-chip"'), 14)
+        self.assertEqual(self.html.count('class="pf-chip"'), 15)
         self.assertIn('<h2 class="dash-h">ポチフルディスカバー</h2>', self.html)
 
     def test_jsonld(self):
@@ -80,7 +80,7 @@ class BuildTest(unittest.TestCase):
         data = [json.loads(b) for b in blocks]
         self.assertEqual({d["@type"] for d in data}, {"WebSite", "ItemList"})
         items = next(d for d in data if d["@type"] == "ItemList")["itemListElement"]
-        self.assertEqual(len(items), 19)
+        self.assertEqual(len(items), 20)
         self.assertTrue(all(i["url"] and i["name"] for i in items))
 
     def test_jsonld_has_no_raw_lt(self):
