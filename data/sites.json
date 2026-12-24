@@ -72,6 +72,14 @@
     "color": "#8E24AA"
   },
   {
+    "key": "hyakkin",
+    "name": "100均ポチ",
+    "url": "https://100kin.netaful.jp/",
+    "group": "セール・買い物",
+    "description": "ダイソーの新商品を、掲載日・税込価格・JANで記録",
+    "color": "#EC5F8F"
+  },
+  {
     "key": "shinhatsubai",
     "name": "新発売ポチ",
     "url": "https://shinhatsubai.netaful.jp/",
