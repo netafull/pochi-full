@@ -80,6 +80,14 @@
     "color": "#EC5F8F"
   },
   {
+    "key": "gacha",
+    "name": "ガチャポチ",
+    "url": "https://gacha.netaful.jp/",
+    "group": "セール・買い物",
+    "description": "ガチャの新作を、発売週・税込価格・種類数で記録",
+    "color": "#7CB518"
+  },
+  {
     "key": "shinhatsubai",
     "name": "新発売ポチ",
     "url": "https://shinhatsubai.netaful.jp/",
