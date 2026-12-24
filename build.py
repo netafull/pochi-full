@@ -66,13 +66,13 @@ GA4_ID = "G-HF34XXVV03"
 CHIPS = [
     ("shinkan", "shinkan"), ("conbini", "conbini"), ("fastfood", "fastfood"), ("cafe", "cafe"),
     ("sushi", "sushi"), ("cupmen", "cupmen"), ("famires", "famires"), ("book", "kindle"), ("kaden", "kaden"), ("apple", "apple"),
-    ("campaign", "campaign"), ("sale", "sale"), ("hyakkin", "hyakkin"), ("manga", "manga"), ("netaful", "netaful"),
+    ("campaign", "campaign"), ("sale", "sale"), ("hyakkin", "hyakkin"), ("gacha", "gacha"), ("manga", "manga"), ("netaful", "netaful"),
 ]
 # チップとカードのバッジに出す短い名前（オーナー意向で「ポチ」を外す。ホームの一覧は sites.json の正式名のまま）
 CHIP_LABELS = {
     "shinkan": "マンガ新刊", "conbini": "コンビニ", "fastfood": "ファストフード", "cafe": "カフェ",
     "sushi": "回転寿司", "cupmen": "カップ麺", "famires": "ファミレス", "book": "電書", "kaden": "家電", "apple": "林檎",
-    "campaign": "キャンペーン", "sale": "セール", "hyakkin": "100均", "manga": "漫画", "netaful": "ネタフル",
+    "campaign": "キャンペーン", "sale": "セール", "hyakkin": "100均", "gacha": "ガチャ", "manga": "漫画", "netaful": "ネタフル",
 }
 # ネタフル本体の記事（タグ728）は feed.json ではなく WordPress REST から読む。sites.json には無いのでチップ用の定義をここに持つ。
 NETAFUL = {"key": "netaful", "name": "ネタフル", "color": "#6B7A14"}
@@ -87,6 +87,7 @@ FEEDS = [
     "https://campaign.netaful.jp/feed.json",
     "https://sale.netaful.jp/feed.json",
     "https://100kin.netaful.jp/feed.json",
+    "https://gacha.netaful.jp/feed.json",
     "https://manga.netaful.jp/feed.json",
 ]
 
