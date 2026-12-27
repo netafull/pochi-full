@@ -40,6 +40,14 @@
     "color": "#A78BDA"
   },
   {
+    "key": "sapa",
+    "name": "SA・PAポチ",
+    "url": "https://sapa.netaful.jp/",
+    "group": "旅・おでかけ",
+    "description": "高速のSA・PAを、駐車場・EV充電・営業時間で記録",
+    "color": "#66727F"
+  },
+  {
     "key": "kindle",
     "name": "電書ポチ",
     "url": "https://book.netaful.jp/",
