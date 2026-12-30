@@ -160,6 +160,14 @@
     "color": "#C2185B"
   },
   {
+    "key": "omosa",
+    "name": "食べ物の重さポチ",
+    "url": "https://omosa.netaful.jp/",
+    "group": "食べ物・新発売",
+    "description": "コンビニ・チェーン店メニューの実測の重さ",
+    "color": "#8D5A2B"
+  },
+  {
     "key": "manga",
     "name": "漫画ポチ",
     "url": "https://manga.netaful.jp/",
