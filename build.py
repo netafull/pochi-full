@@ -40,6 +40,8 @@ def validate_sites(sites):
                 sys.exit(f"sites.json の{i}件目（{s.get('key', '?')}）に必須キー「{k}」がない、または空です")
         if not KEY_RE.match(s["key"]):
             sys.exit(f"sites.json の{i}件目: key「{s['key']}」は英小文字・数字・ハイフンだけにしてください")
+        if not isinstance(s.get("series", True), bool):
+            sys.exit(f"sites.json の{i}件目（{s['key']}）: series は true か false にしてください")
         if s["key"] in seen:
             sys.exit(f"sites.json の{i}件目: key「{s['key']}」が重複しています")
         seen.add(s["key"])
@@ -50,6 +52,11 @@ def validate_sites(sites):
 
 def load_sites():
     return validate_sites(json.loads((ROOT / "data/sites.json").read_text(encoding="utf-8")))
+
+
+def series(sites):
+    """ポチシリーズに数えるサイト。sites.json で "series": false のもの（ネタフル英語版）は、一覧に出すが数えない。"""
+    return [s for s in sites if s.get("series", True)]
 
 
 def groups(sites):
@@ -208,7 +215,8 @@ def ld_json(d):
 
 
 def build_index(sites):
-    n = len(sites)
+    pochi = series(sites)
+    n = len(pochi)
     desc = f"ネタフルのポチシリーズ全{n}サイトをまとめて見られる一覧ページ。旅・おでかけ、セール・買い物、食べ物・新発売、マンガ、読みもののポチをここから探せます。各ポチの新着も、このページでまとめて確認できます。"
     ld = [
         {"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": BASE},
@@ -217,7 +225,7 @@ def build_index(sites):
             "numberOfItems": n,
             "itemListElement": [
                 {"@type": "ListItem", "position": i, "url": s["url"], "name": s["name"]}
-                for i, s in enumerate(sites, 1)
+                for i, s in enumerate(pochi, 1)
             ],
         },
     ]
@@ -261,7 +269,7 @@ def main():
     shutil.copy2(ROOT / "static/style.css", DOCS / "static/style.css")
     shutil.copy2(ROOT / "static/dashboard.js", DOCS / "static/dashboard.js")
     (DOCS / "index.html").write_text(build_index(sites), encoding="utf-8")
-    (DOCS / "404.html").write_text(build_404(len(sites)), encoding="utf-8")
+    (DOCS / "404.html").write_text(build_404(len(series(sites))), encoding="utf-8")
     (DOCS / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n", encoding="utf-8")
     (DOCS / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

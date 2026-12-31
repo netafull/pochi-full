@@ -191,5 +191,15 @@
     "group": "読みもの",
     "description": "ブログの新着をまとめて読む",
     "color": "#3949AB"
+  },
+  {
+    "key": "netafull-en",
+    "name": "Netafull（英語版）",
+    "url": "https://en.netaful.jp/",
+    "group": "読みもの",
+    "description": "ネタフルの食べ物レビューを英語で",
+    "color": "#33373D",
+    "icon": "en-netaful/static/assets/logo.png",
+    "series": false
   }
 ]
