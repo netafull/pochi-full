@@ -17,8 +17,18 @@ class BuildTest(unittest.TestCase):
         cls.html = (DOCS / "index.html").read_text(encoding="utf-8")
 
     def test_count(self):
-        self.assertEqual(len(self.sites), 24)
-        self.assertEqual(len({s["key"] for s in self.sites}), 24)
+        self.assertEqual(len(self.sites), 25)
+        self.assertEqual(len({s["key"] for s in self.sites}), 25)
+
+    def test_english_edition_is_listed_but_not_counted(self):
+        # ネタフル英語版はポチではない: 一覧には出すが、件数・ItemList・新着には入れない（オーナー決定 2026-12-31）
+        self.assertEqual([s["key"] for s in self.sites if s not in build.series(self.sites)], ["netafull-en"])
+        self.assertIn("ポチシリーズ全24サイト", self.html)
+        self.assertNotIn("全25サイト", self.html)
+        self.assertIn("ポチシリーズ全24サイト", (DOCS / "404.html").read_text(encoding="utf-8"))
+        links = self.html.split('<div id="view-dash"')
+        self.assertIn("https://en.netaful.jp/", links[0])
+        self.assertNotIn("//en.netaful.jp", links[1])
 
     def test_group_order(self):
         self.assertEqual([g for g, _ in build.groups(self.sites)], GROUPS)
@@ -36,7 +46,7 @@ class BuildTest(unittest.TestCase):
     def test_index(self):
         for s in self.sites:
             self.assertIn(f'href="{s["url"]}"', self.html)
-        self.assertEqual(len(re.findall(r'<li class="pf-card"><a href="https://', self.html)), 24)
+        self.assertEqual(len(re.findall(r'<li class="pf-card"><a href="https://', self.html)), 25)
         self.assertEqual(self.html.count("<h1"), 1)
         self.assertIn('<link rel="canonical" href="https://pochi.netaful.jp/">', self.html)
 
@@ -48,14 +58,15 @@ class BuildTest(unittest.TestCase):
 
     def test_cards_follow_display_order_with_tilt_cycle(self):
         cards = self._cards()
-        self.assertEqual(len(cards), 24)
+        self.assertEqual(len(cards), 25)
         for c, s in zip(cards, self._display()):
             self.assertIn(f'href="{s["url"]}"', c)
         self.assertIn('href="https://michinoeki.netaful.jp/"', cards[0])
-        self.assertIn('href="https://news.netaful.jp/"', cards[-1])
+        self.assertIn('href="https://news.netaful.jp/"', cards[-2])
+        self.assertIn('href="https://en.netaful.jp/"', cards[-1])
         tilts = [re.search(r"--tilt:([^;\"]+)", c).group(1) for c in cards]
         cycle = ["-5deg", "4deg", "-3deg"]
-        self.assertEqual(tilts, [cycle[i % 3] for i in range(24)])
+        self.assertEqual(tilts, [cycle[i % 3] for i in range(25)])
         self.assertEqual(tilts[:4], ["-5deg", "4deg", "-3deg", "-5deg"])
 
     def test_no_coupon_remains(self):
@@ -115,6 +126,7 @@ class ValidateSitesTest(unittest.TestCase):
             [{**self.good(), "url": "https://a.netaful.jp.evil.com/"}],
             [{**self.good(), "key": "A b"}],
             [self.good(), self.good()],
+            [{**self.good(), "series": "false"}],
         ]
         for sites in bad:
             with self.assertRaises(SystemExit, msg=str(sites)) as cm:
